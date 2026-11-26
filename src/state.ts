@@ -67,7 +67,7 @@ export const initialState: AppState = {
   run: { phase: 'idle', progress: 0, files: [] },
 };
 
-const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#84cc16', '#f97316'];
+const COLORS = ['#b5179e', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#84cc16', '#f97316'];
 
 export type Action =
   | { type: 'addDocs'; docs: Omit<DocItem, 'color'>[] }

@@ -4,6 +4,8 @@ Plataforma web gratuita para **unir, separar, ordenar y verificar documentos** d
 Sin registro, sin publicidad invasiva y **sin subir archivos a ningún servidor**: el hosting solo entrega la aplicación,
 y los documentos se procesan en el dispositivo del usuario y desaparecen al cerrar o recargar la página.
 
+**Documento de presentación (PDF):** [docs/DocuFusion.pdf](docs/DocuFusion.pdf)
+
 ## Estado: Fase 1 (PDF) + motor de integridad
 
 | Función | Estado |
@@ -131,3 +133,7 @@ profundidad; por encima se muestrea y se indica). Se ajustan en `src/integrity/l
 - Los PDF con contraseña o restricciones de propietario se marcan como `PROTECTED` y no se editan.
 - Los archivos adjuntos incrustados en un PDF no se copian al resultado.
 - Word y Excel se validan, pero su combinación y conversión llegan en las fases 2 y 3.
+
+---
+
+Autor: **Ricardo Villalobos Perez**
