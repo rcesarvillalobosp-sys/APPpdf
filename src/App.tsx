@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch } from 'react';
 import { ExportStep } from './components/ExportStep';
-import { IconShield } from './components/Icons';
 import { OrganizeStep } from './components/OrganizeStep';
 import { ResultStep } from './components/ResultStep';
 import { UploadStep } from './components/UploadStep';
@@ -101,43 +100,28 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4">
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={32} height={32} />
-          <div className="mr-auto">
-            <h1 className="text-lg font-bold leading-tight text-slate-900">DocuFusión</h1>
-            <p className="text-xs text-slate-500">Une, separa y ordena documentos. Gratis, sin registro.</p>
+      <header className="expediente">
+        <div className="expediente-in">
+          <div>
+            <h1>DocuFusión</h1>
+            <p>Une, separa y ordena documentos. Gratis, sin registro.</p>
           </div>
-          <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 sm:inline-flex">
-            <IconShield width={14} height={14} /> 100% en tu navegador
+          <span className="sello" title="Los archivos no salen de tu dispositivo">
+            Procesado en tu equipo<small>sin servidores</small>
           </span>
         </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-10">
-        <nav aria-label="Pasos" className="mb-8">
-          <ol className="flex items-center gap-2 text-sm">
-            {STEPS.map((s, i) => {
-              const done = i < stepIndex;
-              const current = i === stepIndex;
-              return (
-                <li key={s.id} className="flex flex-1 items-center gap-2">
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                      current ? 'bg-brand-600 text-white' : done ? 'bg-brand-100 text-brand-700' : 'bg-slate-200 text-slate-500'
-                    }`}
-                    aria-current={current ? 'step' : undefined}
-                  >
-                    {i + 1}
-                  </span>
-                  <span className={`hidden sm:inline ${current ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>{s.label}</span>
-                  {i < STEPS.length - 1 && <span className={`h-px flex-1 ${done ? 'bg-brand-300' : 'bg-slate-200'}`} />}
-                </li>
-              );
-            })}
+        <nav aria-label="Pasos">
+          <ol className="pestanas">
+            {STEPS.map((s, i) => (
+              <li key={s.id} className={`pestana ${i === stepIndex ? 'actual' : i < stepIndex ? 'hecha' : ''}`} aria-current={i === stepIndex ? 'step' : undefined}>
+                <b>{String(i + 1).padStart(2, '0')}</b>{s.label}
+              </li>
+            ))}
           </ol>
         </nav>
+      </header>
 
+      <main className="hoja mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-8 sm:py-10">
         {notice && (
           <div className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800" role="alert">
             {notice}
