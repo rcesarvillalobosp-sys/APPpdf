@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, type Dispatch } from 'react';
 import { ExportStep } from './components/ExportStep';
 import { OrganizeStep } from './components/OrganizeStep';
 import { ResultStep } from './components/ResultStep';
@@ -7,6 +7,8 @@ import { DEFAULT_LIMITS, formatBytes } from './integrity/limits';
 import { runOperation, validateQueued } from './lib/pipeline';
 import { releaseAllThumbnails, releaseDocument } from './lib/thumbnails';
 import { initialState, reducer, type Action, type AppState, type Step } from './state';
+
+const EditorView = lazy(() => import('./editor/EditorView').then((m) => ({ default: m.EditorView })));
 
 const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'upload', label: 'Subir' },
@@ -23,6 +25,7 @@ function revokeResults(s: AppState) {
 export default function App() {
   const [state, rawDispatch] = useReducer(reducer, initialState);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -96,6 +99,8 @@ export default function App() {
     setNotice(null);
   }, [dispatch]);
 
+  const editDoc = editing ? state.docs.find((d) => d.id === editing) : undefined;
+
   const stepIndex = STEPS.findIndex((s) => s.id === state.step);
 
   return (
@@ -128,11 +133,32 @@ export default function App() {
           </div>
         )}
 
-        {state.step === 'upload' && <UploadStep state={state} dispatch={dispatch} onFiles={onFiles} />}
+        {state.step === 'upload' && <UploadStep state={state} dispatch={dispatch} onFiles={onFiles} onEdit={setEditing} />}
         {state.step === 'organize' && <OrganizeStep state={state} dispatch={dispatch} />}
         {state.step === 'export' && <ExportStep state={state} dispatch={dispatch} onRun={onRun} />}
         {state.step === 'result' && <ResultStep state={state} dispatch={dispatch} onRestart={onRestart} />}
       </main>
+
+      {editDoc && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-50 text-sm font-medium text-slate-600" role="status">
+              Abriendo el editor…
+            </div>
+          }
+        >
+          <EditorView
+            docId={editDoc.id}
+            name={editDoc.name}
+            bytes={editDoc.bytes}
+            onClose={() => setEditing(null)}
+            onUseResult={(bytes, name) => {
+              setEditing(null);
+              void onFiles([new File([bytes as BlobPart], name, { type: 'application/pdf' })]);
+            }}
+          />
+        </Suspense>
+      )}
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-5 text-xs leading-relaxed text-slate-500">

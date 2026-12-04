@@ -19,8 +19,25 @@ y los documentos se procesan en el dispositivo del usuario y desaparecen al cerr
 | Descargar un archivo, varios por separado o un ZIP | ✅ |
 | Validación de integridad de PDF, DOCX y XLSX | ✅ |
 | Verificación de cada resultado antes de permitir la descarga | ✅ |
+| Editor de PDF: cambiar texto existente, añadir texto, imágenes, firma, resaltado, tapado y rectángulos | ✅ |
+| OCR (español e inglés) para PDF escaneados, con capa de texto buscable | ✅ |
 | Unir Word / unir Excel | Fase 2 |
 | Conversión entre formatos y mezcla PDF + Word + Excel | Fase 3 |
+
+**Web publicada:** https://rcesarvillalobosp-sys.github.io/APPpdf/
+
+## Editor de PDF (`src/editor/`)
+
+- **Editar texto existente:** se lee el flujo de contenido de la página y el texto original se **elimina de verdad**
+  (se sustituye por un desplazamiento equivalente, así el resto de la línea no se mueve). Si no se puede eliminar sin
+  afectar al texto de alrededor, se tapa con el color del fondo y el informe lo indica.
+- **OCR** con Tesseract (LSTM, modelos `best_int` de español e inglés) ejecutado en un Web Worker y servido desde el
+  propio sitio: nada se envía a ningún servidor. Opcionalmente añade una capa de texto invisible para que el PDF sea
+  buscable y seleccionable.
+- Imágenes (PNG, JPEG, WebP, GIF, BMP, SVG → se convierten a PNG), firma dibujada, resaltado, tapado y rectángulos;
+  mover, redimensionar, deshacer/rehacer y atajos de teclado.
+- Al guardar, el resultado se **verifica**: mismo número de páginas, páginas no editadas idénticas, el texto nuevo
+  está presente, el texto eliminado ya no aparece y las imágenes añadidas existen. Solo entonces se puede descargar.
 
 ## Document Integrity Engine (`src/integrity/`)
 

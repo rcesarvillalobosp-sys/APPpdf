@@ -4,3 +4,4 @@ dist
 .wrangler
 coverage
 public/pdfjs
+public/tesseract

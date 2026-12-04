@@ -7,11 +7,13 @@ import JSZip from 'jszip';
 import { buildPdfs } from '../pdf/build';
 import type { OutputSpec } from '../pdf/operations';
 import { probeWithPdfLib } from '../pdf/pdfLibProbe';
+import type { EditPlan } from '../editor/plan';
 
 export type WorkerRequest =
   | { id: number; type: 'probe'; bytes: Uint8Array }
   | { id: number; type: 'build'; sources: Array<[string, Uint8Array]>; outputs: OutputSpec[] }
-  | { id: number; type: 'zip'; files: Array<{ name: string; bytes: Uint8Array }> };
+  | { id: number; type: 'zip'; files: Array<{ name: string; bytes: Uint8Array }> }
+  | { id: number; type: 'edit'; bytes: Uint8Array; plan: EditPlan };
 
 export type WorkerResponse =
   | { id: number; ok: true; result: unknown }
@@ -31,6 +33,12 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       case 'build': {
         const out = await buildPdfs(new Map(msg.sources), msg.outputs, (d, t) => reply({ id: msg.id, progress: d / t }));
         reply({ id: msg.id, ok: true, result: out }, out.map((b) => b.buffer as ArrayBuffer));
+        break;
+      }
+      case 'edit': {
+        const { applyEdits } = await import('../editor/apply');
+        const res = await applyEdits(msg.bytes, msg.plan);
+        reply({ id: msg.id, ok: true, result: res }, [res.bytes.buffer as ArrayBuffer]);
         break;
       }
       case 'zip': {

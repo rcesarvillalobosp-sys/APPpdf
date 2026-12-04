@@ -1,5 +1,6 @@
 import type { OutputSpec } from '../pdf/operations';
 import type { ProbeResult } from '../pdf/pdfLibProbe';
+import type { EditPlan, EditReport } from '../editor/plan';
 import type { WorkerRequest, WorkerResponse } from './processor.worker';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (p: number) => void };
@@ -39,6 +40,8 @@ function call<T>(req: Distribute<WorkerRequest>, onProgress?: (p: number) => voi
 }
 
 export const processor = {
+  edit: (bytes: Uint8Array, plan: EditPlan) =>
+    call<{ bytes: Uint8Array; report: EditReport }>({ type: 'edit', bytes, plan }),
   probe: (bytes: Uint8Array) => call<ProbeResult>({ type: 'probe', bytes }),
   build: (sources: Map<string, Uint8Array>, outputs: OutputSpec[], onProgress?: (p: number) => void) =>
     call<Uint8Array[]>({ type: 'build', sources: [...sources], outputs }, onProgress),

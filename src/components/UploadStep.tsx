@@ -2,7 +2,7 @@ import { useRef, useState, type Dispatch } from 'react';
 import { DEFAULT_LIMITS, formatBytes } from '../integrity/limits';
 import { useSortable } from '../lib/useSortable';
 import { processablePdfs, type Action, type AppState } from '../state';
-import { IconFile, IconGrip, IconShield, IconTrash, IconUpload } from './Icons';
+import { IconEditText, IconFile, IconGrip, IconShield, IconTrash, IconUpload } from './Icons';
 import { IssueList, StatusBadge, TechnicalDetails } from './Integrity';
 
 const ACCEPT = '.pdf,.docx,.docm,.xlsx,.xlsm,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -13,10 +13,12 @@ export function UploadStep({
   state,
   dispatch,
   onFiles,
+  onEdit,
 }: {
   state: AppState;
   dispatch: Dispatch<Action>;
   onFiles: (files: File[]) => void;
+  onEdit: (docId: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -116,6 +118,16 @@ export function UploadStep({
                       <TechnicalDetails checks={d.report.checks} sha256={d.report.sha256} issues={d.report.issues} durationMs={d.report.durationMs} />
                     )}
                   </div>
+                  {ready.includes(d) && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(d.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+                      aria-label={`Editar ${d.name}`}
+                    >
+                      <IconEditText width={16} height={16} /> <span className="hidden sm:inline">Editar</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => dispatch({ type: 'removeDoc', id: d.id })}
