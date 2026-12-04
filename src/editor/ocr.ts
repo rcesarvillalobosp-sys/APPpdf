@@ -75,6 +75,20 @@ export async function recognize(
   return lines;
 }
 
+/** Reconoce una sola línea de texto (recorte de un bloque). */
+export async function recognizeLine(image: HTMLCanvasElement, onProgress?: (p: number, status: string) => void): Promise<string> {
+  const worker = await getOcrWorker(onProgress);
+  onProgressRef = onProgress;
+  const { PSM } = await import('tesseract.js');
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK, preserve_interword_spaces: '1' });
+  try {
+    const { data } = await worker.recognize(image, {}, { text: true });
+    return (data.text ?? '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  } finally {
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, preserve_interword_spaces: '0' });
+  }
+}
+
 export async function terminateOcr(): Promise<void> {
   if (!workerPromise) return;
   const w = await workerPromise.catch(() => null);

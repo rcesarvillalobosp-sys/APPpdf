@@ -28,6 +28,20 @@ export interface TextBlock {
   /** Caja ajustada en espacio de usuario PDF, para eliminar el texto original; null si no se puede eliminar. */
   pdfBox: Box | null;
   source: 'pdf' | 'ocr';
+  /** El PDF no indica qué letra es cada glifo (fuente sin mapa Unicode): el texto extraído es ilegible. */
+  garbled?: boolean;
+}
+
+/** Texto extraído ilegible: caracteres de control, de uso privado o de sustitución. */
+export function looksGarbled(text: string): boolean {
+  const chars = [...text.replace(/\s/g, '')];
+  if (!chars.length) return false;
+  let bad = 0;
+  for (const ch of chars) {
+    const c = ch.codePointAt(0)!;
+    if (c < 0x20 || (c >= 0x7f && c < 0xa0) || (c >= 0xe000 && c <= 0xf8ff) || c === 0xfffd || c >= 0xf0000) bad++;
+  }
+  return bad / chars.length > 0.15;
 }
 
 export type Viewport = {
@@ -148,6 +162,7 @@ export async function extractTextBlocks(doc: PdfDoc, pageIndex: number, vp: View
       ...fontInfo(g[0].fontName),
       pdfBox: removable ? [ux0, uy - size * 0.3, ux1, uy + size * 0.95] : null,
       source: 'pdf',
+      garbled: looksGarbled(text),
     });
   });
   page.cleanup();

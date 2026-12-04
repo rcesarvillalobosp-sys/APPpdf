@@ -129,5 +129,23 @@ export function measureText(text: string, style: TextStyle): { w: number; h: num
   return { w: Math.max(w, style.size * 0.6), h: lines.length * LINE_HEIGHT * style.size };
 }
 
+/** Posición del cursor (índice en el texto) para un clic en (x, y) relativo a la esquina del texto. */
+export function caretIndex(text: string, style: TextStyle, x: number, y: number): number {
+  const lines = text.split('\n');
+  const li = Math.max(0, Math.min(lines.length - 1, Math.floor(y / (LINE_HEIGHT * style.size))));
+  let offset = 0;
+  for (let i = 0; i < li; i++) offset += lines[i].length + 1;
+  const line = lines[li];
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i <= line.length; i++) {
+    const w = i === 0 ? 0 : measureText(line.slice(0, i), style).w;
+    const d = Math.abs(w - x);
+    if (d < bestD) (bestD = d), (best = i);
+    if (w > x + style.size) break;
+  }
+  return offset + best;
+}
+
 let seq = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;

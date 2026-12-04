@@ -171,3 +171,13 @@ describe('Aplicar y verificar ediciones', () => {
     expect(v.ok).toBe(true);
   });
 });
+
+describe('detección de texto ilegible', () => {
+  it('distingue texto normal de glifos sin mapa Unicode', async () => {
+    const { looksGarbled } = await import('../src/editor/textBlocks');
+    expect(looksGarbled('Estimado señor García: 12.450,00 €')).toBe(false);
+    expect(looksGarbled('\u0003\u0011\u0014\u0005 \u0007\u0012')).toBe(true);
+    expect(looksGarbled('abc')).toBe(true);
+    expect(looksGarbled('')).toBe(false);
+  });
+});

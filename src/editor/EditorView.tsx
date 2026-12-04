@@ -8,6 +8,7 @@ import { openPdf, type PdfDoc } from '../pdf/pdfjs';
 import { processor } from '../workers/client';
 import { buildPlan, expectationsFor, isChanged } from './buildPlan';
 import {
+  caretIndex,
   cssFont,
   editorReducer,
   emptyModel,
@@ -19,7 +20,7 @@ import {
   type TextEditObj,
   type TextObj,
 } from './editorState';
-import { recognize } from './ocr';
+import { recognize, recognizeLine } from './ocr';
 import { BASELINE, LINE_HEIGHT, type EditReport, type TextStyle } from './plan';
 import { SignaturePad } from './SignaturePad';
 import { extractTextBlocks, ocrBlocks, type Rect, type TextBlock, type Viewport } from './textBlocks';
@@ -135,6 +136,7 @@ export function EditorView({ docId, name, bytes, onClose, onUseResult }: Props) 
   const imageInput = useRef<HTMLInputElement>(null);
   const renderTask = useRef<{ cancel(): void } | null>(null);
   const zoomFitted = useRef(false);
+  const caretRef = useRef<number | null>(null);
   const modelRef = useRef(model);
   modelRef.current = model;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -252,14 +254,48 @@ export function EditorView({ docId, name, bytes, onClose, onUseResult }: Props) 
 
   // ── Creación de objetos ──────────────────────────────────────────────
   const scale = zoom * dpr;
-  const startTextEdit = (b: TextBlock) => {
+  /** OCR de una zona de la página (para texto cuyo PDF no dice qué letra es cada glifo). */
+  const ocrRegion = async (pi: number, r: Rect): Promise<string> => {
+    if (!pdf) return '';
+    const page = await pdf.getPage(pi + 1);
+    const k = Math.max(3, 40 / Math.max(4, r.h)); // al menos ~40 px de alto por línea
+    const pad = 3;
+    const view = page.getViewport({ scale: k, offsetX: -(r.x - pad) * k, offsetY: -(r.y - pad) * k });
+    const c = document.createElement('canvas');
+    c.width = Math.ceil((r.w + 2 * pad) * k);
+    c.height = Math.ceil((r.h + 2 * pad) * k);
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvas: c, viewport: view }).promise;
+    const text = await recognizeLine(c, (p, status) =>
+      setOcr({ running: true, progress: status.startsWith('recognizing') ? p : 0, label: 'Reconociendo las letras' }),
+    );
+    c.width = c.height = 0;
+    setOcr({ running: false, progress: 1, label: '' });
+    return text;
+  };
+
+  const startTextEdit = async (b: TextBlock, click?: { x: number; y: number }) => {
     const existing = model.objects.find((o) => o.kind === 'textEdit' && o.block.id === b.id);
     if (existing) return dispatch({ type: 'select', id: existing.id, edit: true });
     const colors = sampleColors(canvasRef.current, b.view, scale);
     const style: TextStyle = { family: b.family, size: b.size, bold: b.bold, italic: b.italic, color: colors.text, align: 'left' };
     const x = b.view.x;
     const y = b.baselineY - BASELINE[b.family] * b.size;
-    const size = measureText(b.text, style);
+    let text = b.text;
+    if (b.garbled) {
+      // El PDF no permite leer estas letras: se reconocen con OCR a partir de la imagen.
+      try {
+        text = (await ocrRegion(pageIndex, b.view)) || b.text;
+      } catch (e) {
+        setOcr({ running: false, progress: 0, label: '', message: `No se pudieron reconocer las letras: ${(e as Error).message}` });
+      }
+      caretRef.current = text.length;
+    } else {
+      caretRef.current = click ? caretIndex(text, style, click.x - x, click.y - y) : text.length;
+    }
+    const size = measureText(text, style);
     const obj: TextEditObj = {
       kind: 'textEdit',
       id: newId('te'),
@@ -269,11 +305,21 @@ export function EditorView({ docId, name, bytes, onClose, onUseResult }: Props) 
       ...size,
       block: b,
       coverColor: colors.bg,
-      text: b.text,
+      text,
       style,
       initial: { text: b.text, style, x, y },
     };
     dispatch({ type: 'add', obj, edit: true });
+  };
+
+  /** Vuelve a leer con OCR las letras de un texto del documento. */
+  const reOcr = async (o: TextEditObj) => {
+    try {
+      const text = await ocrRegion(o.page, o.block.view);
+      if (text) dispatch({ type: 'update', id: o.id, patch: { text, ...measureText(text, o.style) } as Partial<EditObj>, checkpoint: true });
+    } catch (e) {
+      setOcr({ running: false, progress: 0, label: '', message: `No se pudieron reconocer las letras: ${(e as Error).message}` });
+    }
   };
 
   const addText = (x: number, y: number) => {
@@ -465,7 +511,10 @@ export function EditorView({ docId, name, bytes, onClose, onUseResult }: Props) 
     const onUp = () => {
       el.removeEventListener('pointermove', onMove as EventListener);
       el.removeEventListener('pointerup', onUp);
-      if (!moved && mode === 'move' && (o.kind === 'text' || o.kind === 'textEdit')) dispatch({ type: 'select', id: o.id, edit: true });
+      if (!moved && mode === 'move' && (o.kind === 'text' || o.kind === 'textEdit')) {
+        caretRef.current = caretIndex(o.text, o.style, start.x - o.x, start.y - o.y);
+        dispatch({ type: 'select', id: o.id, edit: true });
+      }
     };
     el.addEventListener('pointermove', onMove as EventListener);
     el.addEventListener('pointerup', onUp);
@@ -623,15 +672,15 @@ export function EditorView({ docId, name, bytes, onClose, onUseResult }: Props) 
                     title={b.source === 'ocr' ? 'Texto reconocido (OCR): clic para editar' : 'Clic para editar este texto'}
                     aria-label={`Editar texto: ${b.text}`}
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => startTextEdit(b)}
-                    className={`absolute rounded-sm outline-1 transition hover:bg-brand-500/10 hover:outline hover:outline-brand-500 ${b.source === 'ocr' ? 'outline outline-dashed outline-sky-400/70' : ''}`}
+                    onClick={(e) => void startTextEdit(b, toView(e))}
+                    className={`absolute cursor-text rounded-sm transition hover:bg-brand-500/10 hover:outline hover:outline-1 hover:outline-brand-500 ${b.source === 'ocr' ? 'outline outline-1 outline-dashed outline-sky-400/70' : ''}`}
                     style={{ left: b.view.x * zoom - 1, top: b.view.y * zoom - 1, width: b.view.w * zoom + 2, height: b.view.h * zoom + 2 }}
                   />
                 ))}
 
               {/* Tapados del texto original reemplazado (vista previa) */}
               {pageObjects.map((o) =>
-                o.kind === 'textEdit' && isChanged(o) ? (
+                o.kind === 'textEdit' && (isChanged(o) || model.editing === o.id) ? (
                   <div
                     key={`cover-${o.id}`}
                     className="pointer-events-none absolute"
@@ -653,6 +702,12 @@ export function EditorView({ docId, name, bytes, onClose, onUseResult }: Props) 
                   onText={(t) => (o.kind === 'text' || o.kind === 'textEdit') && updateText(o, { text: t })}
                   onStopEditing={() => dispatch({ type: 'stopEditing' })}
                   onEditStart={() => dispatch({ type: 'checkpoint' })}
+                  takeCaret={() => {
+                    const c = caretRef.current;
+                    caretRef.current = null;
+                    return c;
+                  }}
+                  ghost={o.kind === 'textEdit' && !isChanged(o) && o.id !== model.editing}
                 />
               ))}
 
@@ -679,14 +734,14 @@ export function EditorView({ docId, name, bytes, onClose, onUseResult }: Props) 
 
         {/* Propiedades */}
         <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 lg:block" aria-label="Propiedades">
-          <Properties selected={selected} dispatch={dispatch} updateText={updateText} tool={tool} />
+          <Properties selected={selected} dispatch={dispatch} updateText={updateText} tool={tool} onReOcr={reOcr} ocrBusy={ocr.running} />
         </aside>
       </div>
 
       {/* Propiedades en móvil */}
       {selected && selected.kind !== 'ocrLayer' && (
         <div className="max-h-56 overflow-y-auto border-t border-slate-200 bg-white p-3 lg:hidden">
-          <Properties selected={selected} dispatch={dispatch} updateText={updateText} tool={tool} />
+          <Properties selected={selected} dispatch={dispatch} updateText={updateText} tool={tool} onReOcr={reOcr} ocrBusy={ocr.running} />
         </div>
       )}
 
@@ -766,6 +821,8 @@ function ObjectView({
   onText,
   onStopEditing,
   onEditStart,
+  takeCaret,
+  ghost,
 }: {
   o: EditObj;
   zoom: number;
@@ -776,6 +833,8 @@ function ObjectView({
   onText: (t: string) => void;
   onStopEditing: () => void;
   onEditStart: () => void;
+  takeCaret: () => number | null;
+  ghost: boolean;
 }) {
   if (o.kind === 'ocrLayer') return null;
   const box = { left: o.x * zoom, top: o.y * zoom, width: o.w * zoom, height: o.h * zoom };
@@ -786,7 +845,7 @@ function ObjectView({
     const textStyle: React.CSSProperties = {
       font: cssFont(o.style, zoom),
       lineHeight: LINE_HEIGHT,
-      color: o.style.color,
+      color: ghost ? "transparent" : o.style.color,
       textAlign: o.style.align,
       whiteSpace: 'pre',
       margin: 0,
@@ -798,14 +857,17 @@ function ObjectView({
         value={o.text}
         onFocus={(e) => {
           onEditStart();
-          e.currentTarget.select();
+          // El cursor se coloca donde se hizo clic; el texto nuevo («Escribe aquí») se selecciona entero.
+          const c = takeCaret();
+          if (c === null) e.currentTarget.select();
+          else e.currentTarget.setSelectionRange(c, c);
         }}
         onChange={(e) => onText(e.target.value)}
         onBlur={onStopEditing}
         onPointerDown={(e) => e.stopPropagation()}
         spellCheck={false}
         aria-label="Texto"
-        className="block resize-none overflow-hidden border-0 bg-white/60 outline-none"
+        className="block resize-none overflow-hidden border-0 bg-transparent outline-none"
         style={{ ...textStyle, width: Math.max(o.w * zoom + 24, 40), height: o.h * zoom + 2 }}
       />
     ) : (
@@ -849,7 +911,11 @@ function Properties({
   dispatch,
   updateText,
   tool,
+  onReOcr,
+  ocrBusy,
 }: {
+  onReOcr: (o: TextEditObj) => void;
+  ocrBusy: boolean;
   selected: EditObj | null;
   dispatch: React.Dispatch<import('./editorState').EditorAction>;
   updateText: (o: TextObj | TextEditObj, patch: { text?: string; style?: TextStyle }, checkpoint?: boolean) => void;
@@ -893,6 +959,16 @@ function Properties({
           <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-500">
             Original: «{selected.block.text}»{selected.block.source === 'ocr' ? ' (reconocido por OCR)' : ''}
           </p>
+        )}
+        {selected.kind === 'textEdit' && selected.block.source === 'pdf' && (
+          <button
+            type="button"
+            disabled={ocrBusy}
+            onClick={() => onReOcr(selected)}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {ocrBusy ? 'Reconociendo…' : '¿Letras incorrectas? Leerlas con OCR'}
+          </button>
         )}
         <label className="block">
           <span className="text-xs font-medium text-slate-600">Contenido</span>
